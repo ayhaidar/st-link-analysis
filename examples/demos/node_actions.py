@@ -5,7 +5,7 @@ from st_link_analysis.component.layouts import LAYOUTS
 
 LAYOUT_NAMES = list(LAYOUTS.keys())
 
-st.markdown("# Expand / Remove Nodes")
+st.markdown("# Expand / Collapse / Remove Nodes")
 st.markdown(
     """
     The `node_actions` parameter allows for interactive expansion and removal of
@@ -13,7 +13,8 @@ st.markdown(
     app along with the selected node IDs, allowing developers to handle the necessary
     updates to the graph elements.
      - Removal is triggered by delete/backspace keydown or remove button click. 
-     - Expansion is triggered by node double click or expand button click. 
+     - Expansion is triggered by node double click or expand button click. The callback
+     can also remove the expanded nodes from `elements` to collapse them again.
      
      When any of these events are triggered the event is sent back along with selected
      node IDs to the Streamlit app as the component's return value. Users can then handle
@@ -56,8 +57,10 @@ class DummyGraph:
             elements = json.load(f)
         self.all_nodes = elements["nodes"]
         self.all_edges = elements["edges"]
-        self.nodes = set([n["data"]["id"] for n in elements["nodes"]])
-        self.edges = set([e["data"]["id"] for e in elements["edges"]])
+        self.root_nodes = {"c"}
+        self.nodes = set(self.root_nodes)
+        self.edges = set()
+        self.expanded = set()
 
     def get_elements(self):
         return {
@@ -67,17 +70,41 @@ class DummyGraph:
 
     def remove(self, node_ids):
         self.nodes -= set(node_ids)
+        self.root_nodes -= set(node_ids)
+        self.expanded -= set(node_ids)
         self._update_edges()
 
     def expand(self, node_ids):
-        new_nodes = set()
-        node_ids = set(node_ids)
+        for node_id in node_ids:
+            if node_id in self.expanded:
+                self.expanded.remove(node_id)
+            else:
+                self.expanded.add(node_id)
+        self._update_visible_nodes()
+
+    def _get_neighbors(self, node_id):
+        neighbors = set()
         for e in self.all_edges:
-            if e["data"]["source"] in node_ids:  # outbound
-                new_nodes.add(e["data"]["target"])
-            elif e["data"]["target"] in node_ids:  # inbound
-                new_nodes.add(e["data"]["source"])
-        self.nodes |= new_nodes
+            if e["data"]["source"] == node_id:  # outbound
+                neighbors.add(e["data"]["target"])
+            elif e["data"]["target"] == node_id:  # inbound
+                neighbors.add(e["data"]["source"])
+        return neighbors
+
+    def _update_visible_nodes(self):
+        visible = set(self.root_nodes)
+        changed = True
+        while changed:
+            changed = False
+            for node_id in list(visible):
+                if node_id not in self.expanded:
+                    continue
+                new_nodes = self._get_neighbors(node_id) - visible
+                if new_nodes:
+                    visible |= new_nodes
+                    changed = True
+        self.expanded &= visible
+        self.nodes = visible
         self._update_edges()
 
     def _update_edges(self):

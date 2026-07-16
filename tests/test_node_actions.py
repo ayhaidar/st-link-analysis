@@ -1,6 +1,7 @@
 from playwright.sync_api import Page, expect
 import json
 import re
+import time
 
 
 PAGE_NAME = "Node Actions"
@@ -22,6 +23,22 @@ def get_node_pos(_id, iframe):
     }}""")
     return pos
 
+def get_node_ids(iframe):
+    return iframe.evaluate(f"""() => {{
+        {ASSIGN_CY}
+        return cy.nodes().map((node) => node.id()).sort();
+    }}""")
+
+def wait_for_node_ids(iframe, expected_ids):
+    expected_ids = sorted(expected_ids)
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        node_ids = get_node_ids(iframe)
+        if node_ids == expected_ids:
+            return
+        time.sleep(0.1)
+    assert get_node_ids(iframe) == expected_ids
+
 def get_return_json(page: Page):
     AWAIT_RETURN_ACTION(page)
     data = (
@@ -37,6 +54,7 @@ def get_return_json(page: Page):
 def test_iframe_exists_events(page: Page):
     page.get_by_role("link", name=PAGE_NAME).click()
     page.wait_for_load_state("networkidle")
+    page.wait_for_selector(FRAME_LOCATOR, timeout=10000)
     frames = page.query_selector_all(FRAME_LOCATOR)
     assert len(frames) == 1
 
@@ -69,6 +87,21 @@ def test_expand_button(page: Page):
 
     assert data["action"] == "expand"
     assert data["data"]["node_ids"][0] == NODE_ID
+
+
+def test_expand_action_can_collapse_rendered_nodes(page: Page):
+    page.get_by_role("link", name=PAGE_NAME).click()
+    frame = page.frame_locator(FRAME_LOCATOR).first.locator(":root")
+    frame.click(position={"x": 0, "y": 0})  # await and scroll to view
+
+    wait_for_node_ids(frame, ["c"])
+    pos = get_node_pos(NODE_ID, frame)
+    frame.dblclick(position=pos)
+    wait_for_node_ids(frame, ["a", "b", "c"])
+
+    pos = get_node_pos(NODE_ID, frame)
+    frame.dblclick(position=pos)
+    wait_for_node_ids(frame, ["c"])
 
 
 def test_remove_keydown(page: Page):

@@ -74,9 +74,11 @@ def st_link_analysis(
         Specifies the actions to enable for nodes. Valid options are 'remove' and
         'expand'. 'remove' allows nodes to be removed via delete keydown or a remove
         button click. 'expand' allows nodes to be expanded via double-click or an expand
-        button click. When any of these actions are triggered, the event information is
-        sent back to the Streamlit app as the component's return value. CAUTION: keeping
-        an edge with missing source or target IDs will lead to an error.
+        button click. The callback can add elements to expand a node or return fewer
+        elements to collapse it again. When any of these actions are triggered, the
+        event information is sent back to the Streamlit app as the component's return
+        value. CAUTION: keeping an edge with missing source or target IDs will lead to
+        an error.
     enable_node_actions: bool, default None (deprecated)
         This parameter is deprecated and will be removed in a future release. Use
         `node_actions` instead to enable node actions. If `enable_node_actions` is set

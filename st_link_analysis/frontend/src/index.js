@@ -13,6 +13,49 @@ const CONTAINER_ID = "container";
 const RENDER_DEBOUNCE = 100;
 const SETFRAME_DELAY = 150;
 
+function getElementDefinitions(nextElements) {
+    return [...(nextElements["nodes"] || []), ...(nextElements["edges"] || [])];
+}
+
+function getElementId(element) {
+    if (element?.data?.id === undefined) {
+        return null;
+    }
+    return String(element.data.id);
+}
+
+function reconcileExpandedElements(nextElements, expandedNode) {
+    const currentElements = cy.elements();
+    const nextElementDefs = getElementDefinitions(nextElements);
+    const currentIds = new Set(currentElements.map((ele) => ele.id()));
+    const nextIds = new Set(
+        nextElementDefs.map(getElementId).filter((id) => id !== null)
+    );
+
+    const removedElements = currentElements.filter(
+        (ele) => !nextIds.has(ele.id())
+    );
+    const addedElementDefs = nextElementDefs.filter((ele) => {
+        const id = getElementId(ele);
+        return id !== null && !currentIds.has(id);
+    });
+
+    const hasRemovals = removedElements.length > 0;
+    if (hasRemovals) {
+        removedElements.remove();
+    }
+
+    if (addedElementDefs.length === 0) {
+        return;
+    }
+
+    const newElements = cy.add(addedElementDefs);
+    const newNodes = newElements.filter("node");
+    if (!hasRemovals && expandedNode.inside() && newNodes.length > 0) {
+        animateNeighbors(expandedNode, newNodes);
+    }
+}
+
 // Subscribe to state changes
 State.subscribe("selection", updateInfopanel);
 State.subscribe("selection", graph.updateHighlight);
@@ -51,14 +94,9 @@ function onRender(event) {
             // default behavior
             cy.json({ elements: args["elements"] });
         } else {
-            // if last action === expand
-            const newNodes = cy
-                .add([
-                    ...args["elements"]["nodes"],
-                    ...args["elements"]["edges"],
-                ])
-                .filter("node");
-            animateNeighbors(lastExpanded, newNodes);
+            // if last action === expand, preserve animation for additions but
+            // also allow callbacks to remove elements for collapse.
+            reconcileExpandedElements(args["elements"], lastExpanded);
         }
     }
     State.updateState("lastExpanded", false);
